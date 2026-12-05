@@ -115,4 +115,18 @@ public class HandUIManager : MonoBehaviour
             uiRect.anchoredPosition = new Vector2(uiRect.anchoredPosition.x, targetY);
         }
     }
+
+    public void ResetCardLift()
+    {
+        foreach (var pair in cardToUiMap)
+        {
+            GameObject card3D = pair.Key;
+            RectTransform uiRect = pair.Value;
+            if (card3D == null || uiRect == null) continue;
+
+            // 全てのカードを下げる
+            float targetY = baseY;
+            uiRect.anchoredPosition = new Vector2(uiRect.anchoredPosition.x, targetY);
+        }
+    }
 }

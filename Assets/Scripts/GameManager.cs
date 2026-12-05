@@ -218,6 +218,7 @@ public class GameManager : MonoBehaviour
             {
                 Debug.Log("選択をキャンセルしたで！");
                 ResetCardPosition(selectedHandCard);
+                handUIManager.ResetCardLift();
                 isWaitingForFieldSelection = false;
                 validTargetFieldSlots.Clear();
                 selectedHandCard = null;
