@@ -69,7 +69,10 @@ public class DeckManager : MonoBehaviour
 {
     [Header("GameManagerの参照")]
     [SerializeField] private GameManager gameManager;
+    [Header("FieldUIManagerの参照")]
     [SerializeField] private FieldUIManager fieldUIManager;
+    [Header("GetUIManagerの参照")]
+    [SerializeField] private GetUIManager getUIManager;
 
     [Header("シーン内にあるすべてのカードのリスト")]
     [SerializeField] private List<GameObject> allCardsInScene = new List<GameObject>();
@@ -719,6 +722,16 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
         }
 
         fieldUIManager.RefreshFieldUI(GetFieldSlotCardLists());
+        List<GameObject>[] heldCards;
+        if (player == PlayerType.Player1)
+        {
+            heldCards = playerCollection.GetAllLists();
+        }
+        else
+        {
+            heldCards = enemyCollection.GetAllLists();
+        }
+        getUIManager.RefreshGetCardUI(heldCards, player);
 
         if (gameManager != null)
         {
