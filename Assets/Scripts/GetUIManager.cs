@@ -17,8 +17,8 @@ public class GetUIManager : MonoBehaviour
     [SerializeField] private GameManager gameManager;
 
     [Header("並べ方設定")]
-    [SerializeField] private float cardSpacing = 80f;
-    [SerializeField] private float leftmostMargin = 10f;
+    [SerializeField] private float cardSpacing = 10f;
+    [SerializeField] private float leftmostMargin = 0f;
     public enum CardCategory
     {
         Hikari, // 光
@@ -67,7 +67,7 @@ public class GetUIManager : MonoBehaviour
 
             float parentLeftmost = areaRect.rect.width * -0.5f;
             float buttonHalfWidth = prefabRect.rect.width * 0.5f;
-            float startX = parentLeftmost - leftmostMargin - buttonHalfWidth;
+            float startX = parentLeftmost + leftmostMargin + buttonHalfWidth;
 
             for (int j = 0; j < collectedLists[i].Count; j++)
             {

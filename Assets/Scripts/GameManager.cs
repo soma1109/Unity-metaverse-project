@@ -11,6 +11,8 @@ public class GameManager : MonoBehaviour
     [SerializeField] private UIManager uiManager;
     [SerializeField] private HandUIManager handUIManager;
     [SerializeField] private FieldUIManager fieldUIManager;
+    [SerializeField] private DisplayUIManager displayUIManager;
+    [SerializeField] private GetUIManager getUIManager;
 
     // --- 選択状態を管理する変数 ---
     private GameObject selectedHandCard = null;        // 現在選択（持ち上げ）されている手札のカード
@@ -49,6 +51,14 @@ public class GameManager : MonoBehaviour
         isGameStarting = true;
         isProcessing = true;
         Debug.Log("=== ゲームスタート処理開始 ===");
+
+        deckManager.CardsCleanUp(); //山札・手札・場札・見せ札をすべてリセット
+
+        handUIManager.RefreshHandUI(deckManager.GetMyHandCards());
+        fieldUIManager.RefreshFieldUI(deckManager.GetFieldSlotCardLists());
+        getUIManager.RefreshGetCardUI(deckManager.GetPlayerCollection().GetAllLists(), PlayerType.Player1);
+        getUIManager.RefreshGetCardUI(deckManager.GetEnemyCollection().GetAllLists(), PlayerType.Player2);
+        displayUIManager.RefreshDisplayUI(deckManager.GetDisplayCards());
 
         deckManager.PileUpCards();
         yield return StartCoroutine(DecideInitialDealer());
@@ -370,6 +380,7 @@ public class GameManager : MonoBehaviour
 
             selectedDisplayCard = clickedDisplayCard;
             LiftCardUp(selectedDisplayCard);
+            displayUIManager.SetLiftedCardBy3D(selectedDisplayCard);
             Debug.Log(clickedDisplayCard.name + " を選択した（1回目のクリック）");
 
             // 新しく選んだカードについて、同じ月の場札が複数あるか事前にチェックする
@@ -382,6 +393,7 @@ public class GameManager : MonoBehaviour
         {
             selectedDisplayCard = clickedDisplayCard;
             LiftCardUp(selectedDisplayCard);
+            displayUIManager.SetLiftedCardBy3D(selectedDisplayCard);
             Debug.Log(clickedDisplayCard.name + " を選択した（1回目のクリック）");
 
             // 選んだカードについて、同じ月の場札が複数あるか事前にチェックする
@@ -397,6 +409,7 @@ public class GameManager : MonoBehaviour
             {
                 Debug.Log("選択をキャンセルした");
                 ResetCardPosition(selectedDisplayCard);
+                displayUIManager.ResetCardLift();
                 isWaitingForFieldSelection = false;
                 validTargetFieldSlots.Clear();
                 selectedDisplayCard = null;
@@ -474,9 +487,31 @@ public class GameManager : MonoBehaviour
         return -1;
     }
 
+    public void OnHandCardMovedToField()
+    {
+        fieldUIManager.RefreshFieldUI(deckManager.GetFieldSlotCardLists());
+    }
+
     public void OnActionFromHandFinished(PlayerType player)
     {
         Debug.Log("プレイヤーの手札処理が完了");
+
+        //場札UIを更新
+        fieldUIManager.RefreshFieldUI(deckManager.GetFieldSlotCardLists());
+
+        //持ち札UIを更新
+        List<GameObject>[] heldCards;
+        if (player == PlayerType.Player1)
+        {
+            PlayerCollection playerCollection = deckManager.GetPlayerCollection();
+            heldCards = playerCollection.GetAllLists();
+        }
+        else
+        {
+            PlayerCollection enemyCollection = deckManager.GetEnemyCollection();
+            heldCards = enemyCollection.GetAllLists();
+        }
+        getUIManager.RefreshGetCardUI(heldCards, player);
 
         //山札から見せ札を出す関数を呼ぶ
         deckManager.PlaceCardFromDeckToDisplay();
@@ -514,9 +549,38 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    public void OnDisplayCardMovedFromDeck()
+    {
+        displayUIManager.RefreshDisplayUI(deckManager.GetDisplayCards());
+    }
+
+    public void OnDisplayCardMovedToField()
+    {
+        displayUIManager.RefreshDisplayUI(deckManager.GetDisplayCards());
+        fieldUIManager.RefreshFieldUI(deckManager.GetFieldSlotCardLists());
+    }
+
     public void OnDisplayPlayFinished(PlayerType player)
     {
         Debug.Log("見せ札からのプレイ完了");
+
+        //場札UIを更新
+        fieldUIManager.RefreshFieldUI(deckManager.GetFieldSlotCardLists());
+
+        //持ち札UIを更新
+        List<GameObject>[] heldCards;
+        if (player == PlayerType.Player1)
+        {
+            PlayerCollection playerCollection = deckManager.GetPlayerCollection();
+            heldCards = playerCollection.GetAllLists();
+        }
+        else
+        {
+            PlayerCollection enemyCollection = deckManager.GetEnemyCollection();
+            heldCards = enemyCollection.GetAllLists();
+        }
+        getUIManager.RefreshGetCardUI(heldCards, player);
+
         turnSwitching(player);
     }
 

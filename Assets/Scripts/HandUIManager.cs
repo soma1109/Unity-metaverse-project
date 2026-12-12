@@ -79,7 +79,7 @@ public class HandUIManager : MonoBehaviour
         }
     }
 
-    // 画面のボタンがポチッと押されたとき
+    // 画面のボタンが押されたとき
     private void OnUIHandCardClicked(GameObject selectedCard3D)
     {
         Debug.Log($"UIの手札ボタンが押された！選ばれたカード: {selectedCard3D.name}");

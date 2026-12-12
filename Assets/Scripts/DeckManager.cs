@@ -69,10 +69,6 @@ public class DeckManager : MonoBehaviour
 {
     [Header("GameManagerの参照")]
     [SerializeField] private GameManager gameManager;
-    [Header("FieldUIManagerの参照")]
-    [SerializeField] private FieldUIManager fieldUIManager;
-    [Header("GetUIManagerの参照")]
-    [SerializeField] private GetUIManager getUIManager;
 
     [Header("シーン内にあるすべてのカードのリスト")]
     [SerializeField] private List<GameObject> allCardsInScene = new List<GameObject>();
@@ -152,6 +148,26 @@ public class DeckManager : MonoBehaviour
     [Header("CPUの手札の表示設定")]
     [SerializeField] private Transform cpuHandTransform; // CPUの手札を表示する基準の位置
 
+    // 全てのカード情報のリセット
+    public void CardsCleanUp()
+    {
+        myHandCards.Clear();
+        enemyHandCards.Clear();
+        displayCards.Clear();
+        // fieldSlotCardListsのクリア処理(配列自体を消すのではなく、それぞれのスロットのリストの中身をキレイに空にする)
+        foreach (var slotList in fieldSlotCardLists)
+        {
+            if (slotList != null)
+            {
+                slotList.Clear();
+            }
+        }
+        // 持ち札のクリア処理
+        playerCollection.Clear();
+        enemyCollection.Clear();
+        mySpecialCards.Clear();
+        enemySpecialCards.Clear();
+    }
 
     // 1. 山札をまとめる処理（リセット）
     public void PileUpCards()
@@ -312,7 +328,7 @@ public class DeckManager : MonoBehaviour
 
         //displayの並びをきれいにする処理はここに
 
-        fieldUIManager.RefreshFieldUI(GetFieldSlotCardLists());
+        gameManager.OnDisplayCardMovedToField();
 
         Debug.Log("見せ札からカードを場札のスロット " + slotIndex + " に配置しました！");
     }
@@ -342,6 +358,7 @@ public class DeckManager : MonoBehaviour
         Quaternion displayRotation = displayPositionTransform.rotation;
         StartCoroutine(MoveCardToPosition(selectedCard, displayPosition, displayRotation, 0.5f));
         selectedCard.transform.SetParent(displayPositionTransform);
+        gameManager.OnDisplayCardMovedFromDeck();
 
         Debug.Log("山札から見せ札にカードを配置しました！（現在の見せ札枚数: " + displayCards.Count + "枚）");
     }
@@ -669,6 +686,7 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
     }
 
 
+    // 場札にカードを配置する (※※※関数名がよくない変えろ※※※)
     private IEnumerator AnimateAndPlaceCard(GameObject card, Transform targetSlot, int slotIndex, CardSource source, PlayerType player)
     {
         float duration = 1f; // 移動にかかる時間（秒）
@@ -709,6 +727,8 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
             fieldSlotCardLists[slotIndex].Add(card);
         }
 
+        gameManager.OnHandCardMovedToField();
+
         // アニメーションが終わったこの瞬間に、枚数をチェックして回収を呼ぶ！
         if (fieldSlotCardLists[slotIndex].Count >= 2)
         {
@@ -720,18 +740,6 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
             // 獲得エリアへの回収アニメーション（これもコルーチン）をここでスタート！
             yield return StartCoroutine(CollectAndCategorizeCards(collectedCards, player, this));
         }
-
-        fieldUIManager.RefreshFieldUI(GetFieldSlotCardLists());
-        List<GameObject>[] heldCards;
-        if (player == PlayerType.Player1)
-        {
-            heldCards = playerCollection.GetAllLists();
-        }
-        else
-        {
-            heldCards = enemyCollection.GetAllLists();
-        }
-        getUIManager.RefreshGetCardUI(heldCards, player);
 
         if (gameManager != null)
         {
