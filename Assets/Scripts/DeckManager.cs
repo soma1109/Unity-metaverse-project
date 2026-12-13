@@ -7,13 +7,16 @@ using System.Linq;
 public enum PlayerType
 {
     Player1, // 自分
-    Player2  // 相手（CPUやマルチの対戦相手）
+    Player2,  // 相手（CPUやマルチの対戦相手）
+    Player3 // プレイヤー以外による操作(システムからの操作)
 }
 
 public enum CardSource
 {
     FromHand, //手札から
-    FromDisplay //見せ札から
+    FromDisplay, //見せ札から
+    FromDeck, //山札から
+    FromField //場札から
 }
 
 [System.Serializable]
@@ -132,10 +135,10 @@ public class DeckManager : MonoBehaviour
 
     [Header("場札に関する設定")]
     [SerializeField] private Transform[] fieldSlots; 
-    private List<GameObject>[] fieldSlotCardLists = new List<GameObject>[18]; // 場札のスロットごとのカードリスト
+    private List<GameObject>[] fieldSlotCardLists = new List<GameObject>[12]; // 場札のスロットごとのカードリスト
     private void Awake()
     {
-        // 18個すべての棚の扉を開けて、中に「空のリスト（箱）」を1つずつ入れていく作業
+        // 12個すべての棚の扉を開けて、中に「空のリスト（箱）」を1つずつ入れていく作業
         for (int i = 0; i < fieldSlotCardLists.Length; i++)
         {
             fieldSlotCardLists[i] = new List<GameObject>(); 
@@ -321,8 +324,6 @@ public class DeckManager : MonoBehaviour
         }
 
         // 2. 指定された場札スロットにセットする
-        fieldSlots[slotIndex] = fieldSlots[slotIndex]; // 念のため
-        selectedCard.transform.SetParent(null); // 一旦親を外す
         Transform targetPosition = fieldSlots[slotIndex];
         StartCoroutine(AnimateAndPlaceCard(selectedCard, targetPosition, slotIndex, CardSource.FromDisplay, player));
 
@@ -448,46 +449,43 @@ public class DeckManager : MonoBehaviour
     }
 
     // 3. 場札にカードを配る処理
-    public void PlaceCardToField(int slotIndex) 
+    public IEnumerator PlaceCardFromDeckToField(int slotIndex) 
     {
         List<GameObject> availableCards = GetAvailableCards();
 
         if (availableCards.Count == 0)
         {
             Debug.Log("山札なし！");
-            return;
+            yield break;
         }
 
         if (slotIndex < 0 || slotIndex >= fieldSlots.Length)
         {
             Debug.LogWarning("指定された場札のスロット番号が無効: " + slotIndex);
-            return;
+            yield break;
         }
 
         if (fieldSlotCardLists[slotIndex] != null && fieldSlotCardLists[slotIndex].Count > 0)
         {
             Debug.Log("そのマスにはすでにカードがある");
-            return;
+            yield break;
         }
 
         GameObject selectedCard = DecideCardByLuck(availableCards);
 
-        selectedCard.transform.SetParent(fieldSlots[slotIndex]);
-        selectedCard.transform.position = fieldSlots[slotIndex].position;
-        selectedCard.transform.rotation = fieldSlots[slotIndex].rotation;
-
-        fieldSlotCardLists[slotIndex].Add(selectedCard);
+        Transform targetPosition = fieldSlots[slotIndex];
+        yield return StartCoroutine(AnimateAndPlaceCard(selectedCard, targetPosition, slotIndex, CardSource.FromDeck, PlayerType.Player3, 0.3f));
 
         Debug.Log("場札のスロット " + slotIndex + " にカードを配置");
     }
 
-public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
+    public IEnumerator PlaceCardFromDeckToSpecialSlot(PlayerType player)
     {
         List<GameObject> availableCards = GetAvailableCards();
         if (availableCards.Count == 0)
         {
             Debug.Log("山札なし");
-            return;
+            yield break;
         }
 
         GameObject selectedCard = DecideCardByLuck(availableCards);
@@ -513,7 +511,7 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
         }
 
         // 移動アニメーションを始めて、終わった瞬間に確実に親をセットする！
-        StartCoroutine(MoveAndSetParent(selectedCard, targetPosition, targetRot, targetParent, speedToSpecialSlot));
+        yield return StartCoroutine(MoveAndSetParent(selectedCard, targetPosition, targetRot, targetParent, speedToSpecialSlot));
     }
 
     // ★移動したあとに確実に親をセットする専用コルーチン
@@ -530,7 +528,7 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
     }
 
     // 4. ゲームスタートボタンが押されたときの処理
-    public void OnGameStartButtonClicked()
+    public IEnumerator OnGameStartButtonClicked()
     {
         Debug.Log("ゲームスタート！初期配置を開始");
 
@@ -552,8 +550,13 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
         // 場札に8枚配置する（スロット 0 〜 7）
         for (int i = 0; i < 8; i++)
         {
-            PlaceCardToField(i);
+            yield return StartCoroutine(PlaceCardFromDeckToField(i));
         }
+
+        // 初期配布が終わった直後に1回だけ呼ぶ例
+        gameManager.ApplyDebugInitialFieldOverride(GetFieldSlotCardLists());
+
+        yield return StartCoroutine(gameManager.EvaluateInitialFieldCards()); // 初期配置の場札を評価する処理を呼び出す
 
         Debug.Log("初期配置がすべて完了");
     }
@@ -673,8 +676,6 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
         if (enemyHandCards.Contains(selectedCard)) enemyHandCards.Remove(selectedCard);
 
         // 2. 指定された場札スロットにセットする
-        fieldSlots[slotIndex] = fieldSlots[slotIndex]; // 念のため
-        selectedCard.transform.SetParent(null); // 一旦親を外す
         Transform targetPosition = fieldSlots[slotIndex];
         StartCoroutine(AnimateAndPlaceCard(selectedCard, targetPosition, slotIndex, CardSource.FromHand, player));
 
@@ -687,9 +688,11 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
 
 
     // 場札にカードを配置する (※※※関数名がよくない変えろ※※※)
-    private IEnumerator AnimateAndPlaceCard(GameObject card, Transform targetSlot, int slotIndex, CardSource source, PlayerType player)
+    public IEnumerator AnimateAndPlaceCard(GameObject card, Transform targetSlot, int slotIndex, CardSource source, PlayerType player, float duration = 1f)
     {
-        float duration = 1f; // 移動にかかる時間（秒）
+        // 親をいったん外す
+        card.transform.SetParent(null); // 一旦親を外す
+
         Vector3 startPos = card.transform.position;
         Quaternion startRot = card.transform.rotation;
 
@@ -699,7 +702,8 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
 
         if (fieldSlotCardLists[slotIndex] != null && fieldSlotCardLists[slotIndex].Count > 0)
         {
-            targetPosition = targetPosition + new Vector3(1f, 0.1f, 0.5f); //少しずらす
+            int existingCardCount = fieldSlotCardLists[slotIndex].Count;
+            targetPosition = targetPosition + new Vector3(1f * existingCardCount, 0.1f * existingCardCount, 0.5f * existingCardCount); //少しずらす
         }
 
         // 1秒かけて滑らかに目標地点へ動かす
@@ -730,15 +734,18 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
         gameManager.OnHandCardMovedToField();
 
         // アニメーションが終わったこの瞬間に、枚数をチェックして回収を呼ぶ！
-        if (fieldSlotCardLists[slotIndex].Count >= 2)
+        if (source == CardSource.FromHand || source == CardSource.FromDisplay)
         {
-            Debug.Log($"スロット {slotIndex} の札が2枚になったので回収を開始");
+            if (fieldSlotCardLists[slotIndex].Count is 2 or 4)
+            {
+                Debug.Log($"スロット {slotIndex} の札が2or4枚になったので回収を開始");
 
-            List<GameObject> collectedCards = new List<GameObject>(fieldSlotCardLists[slotIndex]);
-            fieldSlotCardLists[slotIndex].Clear();
+                List<GameObject> collectedCards = new List<GameObject>(fieldSlotCardLists[slotIndex]);
+                fieldSlotCardLists[slotIndex].Clear();
 
-            // 獲得エリアへの回収アニメーション（これもコルーチン）をここでスタート！
-            yield return StartCoroutine(CollectAndCategorizeCards(collectedCards, player, this));
+                // 獲得エリアへの回収アニメーション（これもコルーチン）をここでスタート！
+                yield return StartCoroutine(CollectAndCategorizeCards(collectedCards, player, this));
+            }
         }
 
         if (gameManager != null)
@@ -750,6 +757,10 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
             else if(source == CardSource.FromDisplay)
             {
                 gameManager.OnDisplayPlayFinished(player);
+            }
+            else if(source == CardSource.FromField)
+            {
+                gameManager.OnCardMovedFromFieldToField();
             }
 
         }
@@ -838,5 +849,26 @@ public void PlaceCardFromDeckToSpecialSlot(PlayerType player)
         card.transform.SetParent(targetArea); // 最終的に獲得エリアの子にする
         UpdateHeldLayout(player); // 自分の獲得札の表示を更新
         
+    }
+
+    public void RemoveCardFromField(GameObject card)
+    {
+        if (card == null) return;
+
+        List<GameObject>[] fieldSlotCardLists = GetFieldSlotCardLists();
+        if (fieldSlotCardLists == null) return;
+
+        for (int i = 0; i < fieldSlotCardLists.Length; i++)
+        {
+            List<GameObject> slotCards = fieldSlotCardLists[i];
+            if (slotCards == null) continue;
+
+            if (slotCards.Contains(card))
+            {
+                slotCards.Remove(card);
+                Debug.Log($"場札スロット {i} から {card.name} を削除しました。");
+                return; // 1か所にしかないならここで抜けてOK
+            }
+        }
     }
 }

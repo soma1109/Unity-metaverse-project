@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Playables;
+using System.Reflection.Metadata.Ecma335;
 
 public class GameManager : MonoBehaviour
 {
@@ -13,6 +14,11 @@ public class GameManager : MonoBehaviour
     [SerializeField] private FieldUIManager fieldUIManager;
     [SerializeField] private DisplayUIManager displayUIManager;
     [SerializeField] private GetUIManager getUIManager;
+
+    [Header("Debug / 検証用")]
+    [SerializeField] private bool forceThreeOfAKindOnStart = false; // 検証用：指定月を3枚場に出す
+    [SerializeField] private bool forceFourOfAKindOnStart = false;  // 検証用：指定月を4枚場に出す
+    [SerializeField] private int debugTargetMonth = 1;               // 検証用に揃える月（1〜12）
 
     // --- 選択状態を管理する変数 ---
     private GameObject selectedHandCard = null;        // 現在選択（持ち上げ）されている手札のカード
@@ -63,7 +69,7 @@ public class GameManager : MonoBehaviour
         deckManager.PileUpCards();
         yield return StartCoroutine(DecideInitialDealer());
 
-        deckManager.OnGameStartButtonClicked();
+        yield return StartCoroutine(deckManager.OnGameStartButtonClicked());
 
         handUIManager.RefreshHandUI(deckManager.GetMyHandCards());
         fieldUIManager.RefreshFieldUI(deckManager.GetFieldSlotCardLists());
@@ -126,10 +132,10 @@ public class GameManager : MonoBehaviour
             Debug.Log("親決めのために、お互い札を1枚引きます…！");
 
             // 1. プレイヤーと敵がそれぞれ山札から1枚引く（CardDataを持っていると仮定）
-            deckManager.PlaceCardFromDeckToSpecialSlot(PlayerType.Player1);
+            yield return StartCoroutine(deckManager.PlaceCardFromDeckToSpecialSlot(PlayerType.Player1));
             List<GameObject> playerSpecialCards = deckManager.GetMySpecialCards();
             GameObject playerSpecialCard = playerSpecialCards[SpecialCardsCount];
-            deckManager.PlaceCardFromDeckToSpecialSlot(PlayerType.Player2);
+            yield return StartCoroutine(deckManager.PlaceCardFromDeckToSpecialSlot(PlayerType.Player2));
             List<GameObject> enemySpecialCards = deckManager.GetEnemySpecialCards();
             GameObject enemySpecialCard = enemySpecialCards[SpecialCardsCount];
 
@@ -310,7 +316,7 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    // 通常のプレイ処理（同じ月が1枚、または0枚のとき）
+    // 場に札を出す処理（同じ月が1枚、または0枚のとき）
     private void ExecuteNormalPlay(GameObject selectedCard, CardSource source, PlayerType player)
     {
         CardData playedCardData = selectedCard.GetComponent<CardData>();
@@ -726,6 +732,138 @@ public class GameManager : MonoBehaviour
             );
         }
 
+    }
+
+    public IEnumerator EvaluateInitialFieldCards()
+    {
+        while (true)
+        {
+            List<GameObject>[] fieldSlotCardLists = deckManager.GetFieldSlotCardLists();
+
+            // スロット番号(slotIdx)と、そのスロットの1枚目カードをセットで集める
+            var slotEntries = new List<(GameObject card, int slotIndex)>();
+            if (fieldSlotCardLists != null)
+            {
+                for (int slotIdx = 0; slotIdx < fieldSlotCardLists.Length; slotIdx++)
+                {
+                    var slotList = fieldSlotCardLists[slotIdx];
+                    if (slotList != null && slotList.Count > 0 && slotList[0] != null)
+                    {
+                        slotEntries.Add((slotList[0], slotIdx));
+                    }
+                }
+            }
+
+            // 月ごとにカードと実際のスロット番号をまとめる
+            var monthGroups = new Dictionary<int, (List<GameObject> cards, List<int> slotIndices)>();
+            foreach (var entry in slotEntries)
+            {
+                CardData data = entry.card.GetComponent<CardData>();
+                if (data == null) continue;
+
+                int month = data.month;
+
+                // 初めてその月のカードが出てきたときに、リストを作っておいてあげる
+                if (!monthGroups.ContainsKey(month))
+                {
+                    monthGroups[month] = (new List<GameObject>(), new List<int>());
+                }
+
+                monthGroups[month].cards.Add(entry.card);
+                monthGroups[month].slotIndices.Add(entry.slotIndex);
+            }
+
+            List<int> fourOfAKindMonths = new List<int>();
+            var threeOfAKindGroups = new Dictionary<int, (List<GameObject> cards, List<int> slotIndices)>();
+
+            foreach (var pair in monthGroups)
+            {
+                int cardCount = pair.Value.cards.Count;
+                if (cardCount == 4)
+                {
+                    fourOfAKindMonths.Add(pair.Key);
+                }
+                else if (cardCount == 3)
+                {
+                    threeOfAKindGroups.Add(pair.Key, pair.Value);
+                }
+            }
+
+            // 4枚の月がある場合は配りなおし（再配布後にまたチェックする）
+            if (fourOfAKindMonths.Count > 0)
+            {
+                Debug.Log("[GameManager] 同じ月が4枚あるため、場札・手札を配りなおします。");
+                yield return StartCoroutine(deckManager.OnGameStartButtonClicked());
+                continue;
+            }
+
+            // 4枚がなく、3枚の月がある場合は重ねる
+            if (threeOfAKindGroups.Count > 0)
+            {
+                Debug.Log($"[GameManager] 同じ月が3枚のグループを {threeOfAKindGroups.Count} 組重ねます。");
+                foreach (var pair in threeOfAKindGroups)
+                {
+                    List<GameObject> sameMonthThree = pair.Value.cards;
+                    List<int> slotIndices = pair.Value.slotIndices;
+
+                    // 1枚目のカードが置かれているスロット番号を基準にする
+                    int baseSlotIndex = slotIndices[0];
+                    Transform targetPosition = sameMonthThree[0].transform;
+
+                    for (int i = 1; i < sameMonthThree.Count; i++)
+                    {
+                        deckManager.RemoveCardFromField(sameMonthThree[i]);
+                        yield return StartCoroutine(
+                            deckManager.AnimateAndPlaceCard(
+                                sameMonthThree[i],
+                                targetPosition,
+                                baseSlotIndex,
+                                CardSource.FromField,
+                                PlayerType.Player3
+                            )
+                        );
+                    }
+                }
+            }
+
+            // 4枚チェック・3枚重ねが完了したらループを抜ける
+            break;
+        }
+
+        Debug.Log("[GameManager] 初期場札の評価が完了しました。");
+    }
+
+    public void OnCardMovedFromFieldToField()
+    {
+        fieldUIManager.RefreshFieldUI(deckManager.GetFieldSlotCardLists());
+    }
+
+    // ---------------------------------------------------------------------------------------------------
+    // ここから下はデバッグ用の関数群
+    public void ApplyDebugInitialFieldOverride(List<GameObject>[] fieldSlotCardLists)
+    {
+        if (!forceThreeOfAKindOnStart && !forceFourOfAKindOnStart) return;
+        if (fieldSlotCardLists == null) return;
+
+        // 4枚優先にするか、3枚にするか決定（両方ONなら4枚を優先）
+        int targetCount = forceFourOfAKindOnStart ? 4 : 3;
+        int modifiedCount = 0;
+
+        for (int slotIdx = 0; slotIdx < fieldSlotCardLists.Length; slotIdx++)
+        {
+            var slotList = fieldSlotCardLists[slotIdx];
+            if (slotList == null || slotList.Count == 0 || slotList[0] == null) continue;
+
+            CardData data = slotList[0].GetComponent<CardData>();
+            if (data == null) continue;
+
+            data.month = debugTargetMonth;
+            modifiedCount++;
+
+            if (modifiedCount >= targetCount) break;
+        }
+
+        Debug.Log($"[Debug] 場札の {modifiedCount} 枚を {debugTargetMonth} 月に強制設定しました。");
     }
 
 }
