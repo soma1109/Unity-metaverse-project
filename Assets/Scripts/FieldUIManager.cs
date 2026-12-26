@@ -17,6 +17,7 @@ public class FieldUIManager : MonoBehaviour
     [Header("並べ方と持ち上げ設定")]
     [SerializeField] private float cardWidthSpacing = 80f;
     [SerializeField] private float cardHeightSpacing = 120f;
+    [SerializeField] private float sameSlotCardsSpacing = 10f;
     [SerializeField] private float topMargin = 20f;
     [SerializeField] private int columns = 4; //列(column)の数
 
@@ -56,43 +57,46 @@ public class FieldUIManager : MonoBehaviour
             int col = i % columns;
             int row = i / columns;
 
-            GameObject card3D = fieldCards[i][0];
-            if (card3D == null) continue;
-
-            // プレハブからボタン生成
-            GameObject buttonObj = Instantiate(fieldCardButtonPrefab, fieldPanelParent);
-            RectTransform rect = buttonObj.GetComponent<RectTransform>();
-
-            if (rect != null)
+            for (int j = 0; j < fieldCards[i].Count; j++)
             {
-                // 親パネルのHorizontal Layout Groupは使わず、ここで横並びの位置をセット
-                float posX = startX + col * cardWidthSpacing;
-                float posY = firstRowCenterY - row * cardHeightSpacing;
-                rect.anchoredPosition = new Vector2(posX, posY);
-                fieldCardToUiMap[card3D] = rect;
-            }
+                GameObject card3D = fieldCards[i][j];
+                if (card3D == null) continue;
 
-            // 3. 3Dカードについている CardData から Sprite を一発取得してボタンにセット！
-            CardData cardData = card3D.GetComponent<CardData>();
-            Image buttonImage = buttonObj.GetComponent<Image>();
+                // プレハブからボタン生成
+                GameObject buttonObj = Instantiate(fieldCardButtonPrefab, fieldPanelParent);
+                RectTransform rect = buttonObj.GetComponent<RectTransform>();
 
-            if (cardData != null && cardData.cardSprite != null && buttonImage != null)
-            {
-                buttonImage.sprite = cardData.cardSprite;
-            }
-            else
-            {
-                Debug.LogWarning($"[FieldUIManager] カード {card3D.name} に CardData または cardSprite が設定されていません！");
-            }
+                if (rect != null)
+                {
+                    // 親パネルのHorizontal Layout Groupは使わず、ここで横並びの位置をセット
+                    float posX = startX + col * cardWidthSpacing + j * sameSlotCardsSpacing;
+                    float posY = firstRowCenterY - row * cardHeightSpacing;
+                    rect.anchoredPosition = new Vector2(posX, posY);
+                    fieldCardToUiMap[card3D] = rect;
+                }
 
-            // 4. ボタンが押されたときの処理を登録
-            Button btn = buttonObj.GetComponent<Button>();
-            if (btn != null)
-            {
-                GameObject targetCard3D = card3D; // クロージャ対策
-                btn.onClick.AddListener(() => {
-                    OnUIFieldCardClicked(targetCard3D);
-                });
+                // 3. 3Dカードについている CardData から Sprite を一発取得してボタンにセット！
+                CardData cardData = card3D.GetComponent<CardData>();
+                Image buttonImage = buttonObj.GetComponent<Image>();
+
+                if (cardData != null && cardData.cardSprite != null && buttonImage != null)
+                {
+                    buttonImage.sprite = cardData.cardSprite;
+                }
+                else
+                {
+                    Debug.LogWarning($"[FieldUIManager] カード {card3D.name} に CardData または cardSprite が設定されていません！");
+                }
+
+                // 4. ボタンが押されたときの処理を登録
+                Button btn = buttonObj.GetComponent<Button>();
+                if (btn != null)
+                {
+                    GameObject targetCard3D = card3D; // クロージャ対策
+                    btn.onClick.AddListener(() => {
+                        OnUIFieldCardClicked(targetCard3D);
+                    });
+                }
             }
         }
     }

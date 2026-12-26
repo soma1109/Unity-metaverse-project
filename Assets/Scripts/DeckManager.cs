@@ -152,7 +152,7 @@ public class DeckManager : MonoBehaviour
     [SerializeField] private Transform cpuHandTransform; // CPUの手札を表示する基準の位置
 
     // 全てのカード情報のリセット
-    public void CardsCleanUp()
+    public void CardsOn3DCleanUp()
     {
         myHandCards.Clear();
         enemyHandCards.Clear();
@@ -172,25 +172,11 @@ public class DeckManager : MonoBehaviour
         enemySpecialCards.Clear();
     }
 
+
     // 1. 山札をまとめる処理（リセット）
     public void PileUpCards()
     {
-        myHandCards.Clear();
-        enemyHandCards.Clear();
-        displayCards.Clear();
-        // fieldSlotCardListsのクリア処理(配列自体を消すのではなく、それぞれのスロットのリストの中身をキレイに空にする)
-        foreach (var slotList in fieldSlotCardLists)
-        {
-            if (slotList != null)
-            {
-                slotList.Clear();
-            }
-        }
-        // 持ち札のクリア処理
-        playerCollection.Clear();
-        enemyCollection.Clear();
-        mySpecialCards.Clear();
-        enemySpecialCards.Clear();
+        CardsOn3DCleanUp();
 
         float heightOffset = 0.0f;
 
@@ -207,6 +193,7 @@ public class DeckManager : MonoBehaviour
 
         Debug.Log("すべてのカードを山札として積み上げました！");
     }
+
 
     // 2. 【拡張】誰が引くかを指定できるカードを引く処理
     public void DrawCardForPlayer(PlayerType targetPlayer)

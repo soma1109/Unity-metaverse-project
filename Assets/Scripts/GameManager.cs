@@ -6,7 +6,7 @@ using System.Reflection.Metadata.Ecma335;
 
 public class GameManager : MonoBehaviour
 {
-    [Header("DeckManagerの参照")]
+    [Header("scriptの参照")]
     [SerializeField] private DeckManager deckManager;
     [SerializeField] private YakuManager yakuManager;
     [SerializeField] private UIManager uiManager;
@@ -14,6 +14,7 @@ public class GameManager : MonoBehaviour
     [SerializeField] private FieldUIManager fieldUIManager;
     [SerializeField] private DisplayUIManager displayUIManager;
     [SerializeField] private GetUIManager getUIManager;
+    [SerializeField] private PopupManager popupManager;
 
     [Header("Debug / 検証用")]
     [SerializeField] private bool forceThreeOfAKindOnStart = false; // 検証用：指定月を3枚場に出す
@@ -27,14 +28,19 @@ public class GameManager : MonoBehaviour
     private List<int> validTargetFieldSlots = new List<int>();
 
     // 親が決まったかどうか、どちらが親になったかを保持する変数など
-    public bool isDecidingDealer;
-    public bool isPlayerParentFirst; // trueならプレイヤーが親
+    public bool isDecidingDealer = false;
+    public bool isPlayerParentFirst = false; // trueならプレイヤーが親
 
-    // ゲームの進行状況に関するフラグ
+    // ゲームの進行状況に関するフラグ,リスト
     private bool isGameStarting  = false; //ゲームが進行中か
     private bool isMyTurn = false; //自分のターンか相手のターンか
     private bool isProcessing = false; //何らかの処理中か
     private bool canDecideHandCard = false; //自分のターンで出す手札を選んだかどうか
+    private bool hasYakuInTheTurn = false; //そのターンに役が成立したか
+    private int gameCount = 0; //何月目のゲームか
+    private int halfTurnCount = 0; //ターンのカウント (相手と自分のターンの合計)　2ずターン数を増やすため
+    private List<int> myScoresPerTurn = new List<int>(); //自分のターンごとの点数のリスト
+    private List<int> enemyScoresPerTurn = new List<int>();
 
 
     // 外部（CardControllerなど）から「今手札をクリックしていいか？」を確認するための窓口
@@ -50,6 +56,14 @@ public class GameManager : MonoBehaviour
 
     public void GameStart()
     {
+        ResetMatchState();
+        StartCoroutine(GameStartRoutine());
+    }
+
+    public void StartNextRound()
+    {
+        gameCount++;
+        ResetRoundStates();
         StartCoroutine(GameStartRoutine());
     }
     private IEnumerator GameStartRoutine()
@@ -58,15 +72,8 @@ public class GameManager : MonoBehaviour
         isProcessing = true;
         Debug.Log("=== ゲームスタート処理開始 ===");
 
-        deckManager.CardsCleanUp(); //山札・手札・場札・見せ札をすべてリセット
+        uiManager.UpdateTurnText(isMyTurn, -1);
 
-        handUIManager.RefreshHandUI(deckManager.GetMyHandCards());
-        fieldUIManager.RefreshFieldUI(deckManager.GetFieldSlotCardLists());
-        getUIManager.RefreshGetCardUI(deckManager.GetPlayerCollection().GetAllLists(), PlayerType.Player1);
-        getUIManager.RefreshGetCardUI(deckManager.GetEnemyCollection().GetAllLists(), PlayerType.Player2);
-        displayUIManager.RefreshDisplayUI(deckManager.GetDisplayCards());
-
-        deckManager.PileUpCards();
         yield return StartCoroutine(DecideInitialDealer());
 
         yield return StartCoroutine(deckManager.OnGameStartButtonClicked());
@@ -94,11 +101,58 @@ public class GameManager : MonoBehaviour
             ExecuteCPUTurn();
         }
 
-        if (uiManager != null)
-        {
-            uiManager.UpdateTurnText(isMyTurn);
-        }
+        halfTurnCount = 0;
+        halfTurnCount++;
 
+        uiManager.UpdateTurnText(isMyTurn, 1);
+
+
+    }
+
+    private void ResetMatchState()
+    {
+        isProcessing = true;
+        Debug.Log("=== マッチ開始時の全情報リセット処理開始 ===");
+
+        gameCount = 1;
+
+        deckManager.CardsOn3DCleanUp(); //山札・手札・場札・見せ札をすべてリセット
+        ResetUI();
+        ResetFlagsAndLists();
+
+        isProcessing = false;
+    }
+
+    private void ResetRoundStates()
+    {
+        isProcessing = true;
+        Debug.Log("=== ラウンド開始時に必要な情報以外リセット");
+
+        deckManager.CardsOn3DCleanUp(); //山札・手札・場札・見せ札をすべてリセット
+        ResetUI();
+        ResetFlagsAndLists();
+
+        isProcessing = false;
+    }
+
+    private void ResetFlagsAndLists()
+    {
+        selectedHandCard = null;
+        selectedDisplayCard = null;
+        isWaitingForFieldSelection = false;    
+        validTargetFieldSlots = new List<int>();
+        canDecideHandCard = false;
+        myScoresPerTurn = new List<int>();
+        enemyScoresPerTurn = new List<int>();
+    }
+
+    private void ResetUI()
+    {
+        handUIManager.RefreshHandUI(deckManager.GetMyHandCards());
+        fieldUIManager.RefreshFieldUI(deckManager.GetFieldSlotCardLists());
+        getUIManager.RefreshGetCardUI(deckManager.GetPlayerCollection().GetAllLists(), PlayerType.Player1);
+        getUIManager.RefreshGetCardUI(deckManager.GetEnemyCollection().GetAllLists(), PlayerType.Player2);
+        displayUIManager.RefreshDisplayUI(deckManager.GetDisplayCards());
     }
 
     // ★ボタンから直接押されたときに呼ばれる「窓口用の普通のメソッド」
@@ -122,6 +176,8 @@ public class GameManager : MonoBehaviour
     public IEnumerator DecideInitialDealer()
     {
         isDecidingDealer = true;
+
+        deckManager.PileUpCards();
 
         bool isDecided = false;
         // 何回特別枠に引いたかを記憶
@@ -666,24 +722,106 @@ public class GameManager : MonoBehaviour
         Debug.Log("CPUの手札処理終了");
     }
 
+
     public void turnSwitching(PlayerType player)
     {
+        halfTurnCount++;
+        int turnCount = (halfTurnCount + 1) / 2;
+
         if (player == PlayerType.Player1)
         {
             //自分のターンが終わった場合
+            PlayerCollection playerCollection = deckManager.GetPlayerCollection();
+            YakuResult myResult = yakuManager.EvaluateYaku(playerCollection);
+            myScoresPerTurn.Add(myResult.totalScore);
+
+            int count = myScoresPerTurn.Count;
+            bool shouldOpenPopup = false;
+
+            if (count >= 2)
+            {
+                shouldOpenPopup = myScoresPerTurn[count - 2] < myScoresPerTurn[count - 1];
+            }
+            else if (count == 1)
+            {
+                shouldOpenPopup = myResult.totalScore != 0;
+            }
+
+            if (shouldOpenPopup)
+            {
+                isMyTurn = false;
+                
+                uiManager.UpdateTurnText(isMyTurn, turnCount);
+
+                popupManager.OpenKoikoiPopup(OnKoikoiDecision);
+                return;
+            }
+
             isMyTurn = false;
             ExecuteCPUTurn();
         }
         else
         {
             //相手のターンが終わった場合
+            PlayerCollection enemyCollection = deckManager.GetEnemyCollection();
+            YakuResult enemyResult = yakuManager.EvaluateYaku(enemyCollection);
+            enemyScoresPerTurn.Add(enemyResult.totalScore);
+
+            int count = enemyScoresPerTurn.Count;
+            bool shouldDecideKoikoiOrAgari = false;
+
+            if (count >= 2)
+            {
+                shouldDecideKoikoiOrAgari = enemyScoresPerTurn[count - 2] < enemyScoresPerTurn[count - 1];
+            }
+            else if (count == 1)
+            {
+                shouldDecideKoikoiOrAgari = enemyResult.totalScore != 0;
+            }
+
+            if (shouldDecideKoikoiOrAgari)
+            {
+                isMyTurn = true;
+                
+                uiManager.UpdateTurnText(isMyTurn, turnCount);
+
+                // ランダムであがりかこいこいする
+                int random = Random.Range(0, 10);
+                if (random < 5)
+                {
+                    // あがり
+                    StartNextRound();
+                }
+                else
+                {
+                    // こいこいの場合にする処理を書くかも？
+                    canDecideHandCard = true;
+                }
+                return;
+            }
+
             isMyTurn = true;
             canDecideHandCard = true;
         }
 
-        if (uiManager != null)
+
+        uiManager.UpdateTurnText(isMyTurn, turnCount);
+    }
+
+    private void OnKoikoiDecision(bool choseOnKoikoiPopup)
+    {
+        if (choseOnKoikoiPopup)
         {
-            uiManager.UpdateTurnText(isMyTurn);
+            // 「こいこい」を選んだ場合
+            popupManager.CloseKoikoiPopup();
+            ExecuteCPUTurn();
+        }
+        else
+        {
+            // 「あがり／勝負」を選んだ場合
+            Debug.Log("あがり！ラウンド終了処理へ");
+            popupManager.CloseKoikoiPopup();
+            StartNextRound(); // ※※一旦再スタートするがゆくゆくは検討
         }
     }
 

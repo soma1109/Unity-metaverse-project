@@ -1,6 +1,8 @@
 using UnityEngine;
 using TMPro;
 using System.Collections.Generic;
+using System;
+using System.Runtime.Serialization;
 
 public class UIManager : MonoBehaviour
 {
@@ -9,11 +11,19 @@ public class UIManager : MonoBehaviour
     [SerializeField] private TextMeshProUGUI scoreText;
 
     // ターン表示を更新する窓口
-    public void UpdateTurnText(bool isMyTurn)
+    public void UpdateTurnText(bool isMyTurn, int turnCount)
     {
         if (turnText == null) return;
 
-        turnText.text = isMyTurn ? "MY TURN" : "ENEMY'S TURN";
+        if(turnCount == -1)
+        {
+            string defaultTurnText = "TURN";
+            turnText.text = $"{defaultTurnText}";
+            return;
+        }
+
+        string turnPlayer = isMyTurn ? "MY TURN" : "ENEMY'S TURN";
+        turnText.text = $"TURN {turnCount} : {turnPlayer}";
     }
 
     // 点数表示を更新する窓口
