@@ -29,18 +29,22 @@ public class GameManager : MonoBehaviour
 
     // 親が決まったかどうか、どちらが親になったかを保持する変数など
     public bool isDecidingDealer = false;
-    public bool isPlayerParentFirst = false; // trueならプレイヤーが親
 
     // ゲームの進行状況に関するフラグ,リスト
     private bool isGameStarting  = false; //ゲームが進行中か
+    private int roundCount = 0; //ラウンド数
     private bool isMyTurn = false; //自分のターンか相手のターンか
+    private PlayerType currentDealer; //親がどちらのプレイヤーかを保持する
     private bool isProcessing = false; //何らかの処理中か
     private bool canDecideHandCard = false; //自分のターンで出す手札を選んだかどうか
     private bool hasYakuInTheTurn = false; //そのターンに役が成立したか
-    private int gameCount = 0; //何月目のゲームか
     private int halfTurnCount = 0; //ターンのカウント (相手と自分のターンの合計)　2ずターン数を増やすため
+
+    // 点数を保持するリストなど
     private List<int> myScoresPerTurn = new List<int>(); //自分のターンごとの点数のリスト
-    private List<int> enemyScoresPerTurn = new List<int>();
+    private List<int> enemyScoresPerTurn = new List<int>(); //相手のターンごとの点数のリスト
+    private List<int> myScoresPerRound = new List<int>(); //自分のラウンドごとの点数のリスト
+    private List<int> enemyScoresPerRound = new List<int>(); //相手のラウンドごとの点数のリスト
 
 
     // 外部（CardControllerなど）から「今手札をクリックしていいか？」を確認するための窓口
@@ -62,7 +66,7 @@ public class GameManager : MonoBehaviour
 
     public void StartNextRound()
     {
-        gameCount++;
+        roundCount++;
         ResetRoundStates();
         StartCoroutine(GameStartRoutine());
     }
@@ -74,7 +78,10 @@ public class GameManager : MonoBehaviour
 
         uiManager.UpdateTurnText(isMyTurn, -1);
 
+        if (roundCount == 1)
+        {
         yield return StartCoroutine(DecideInitialDealer());
+        }
 
         yield return StartCoroutine(deckManager.OnGameStartButtonClicked());
 
@@ -88,7 +95,7 @@ public class GameManager : MonoBehaviour
         UpdateResult();
 
         //親がどちらかによって最初のターンを決める
-        if (isPlayerParentFirst)
+        if (currentDealer == PlayerType.Player1)
         {
             Debug.Log(" プレイヤーが親です");
             isMyTurn = true;
@@ -114,7 +121,7 @@ public class GameManager : MonoBehaviour
         isProcessing = true;
         Debug.Log("=== マッチ開始時の全情報リセット処理開始 ===");
 
-        gameCount = 1;
+        roundCount = 1;
 
         deckManager.CardsOn3DCleanUp(); //山札・手札・場札・見せ札をすべてリセット
         ResetUI();
@@ -144,6 +151,12 @@ public class GameManager : MonoBehaviour
         canDecideHandCard = false;
         myScoresPerTurn = new List<int>();
         enemyScoresPerTurn = new List<int>();
+
+        if (roundCount == 1)
+        {
+            myScoresPerRound = new List<int>();
+            enemyScoresPerRound = new List<int>();
+        }
     }
 
     private void ResetUI()
@@ -209,13 +222,13 @@ public class GameManager : MonoBehaviour
             // 2. 月の大小を比較する（※花札の基本は「月が小さい方」が親）
             if (playerData.month < enemyData.month)
             {
-                isPlayerParentFirst = true;
+                currentDealer = PlayerType.Player1;
                 isDecided = true;
                 Debug.Log($"【親決定】プレイヤーの月（{playerData.month}月）の方が小さいため、プレイヤーが親です！");
             }
             else if (enemyData.month < playerData.month)
             {
-                isPlayerParentFirst = false;
+                currentDealer = PlayerType.Player2;
                 isDecided = true;
                 Debug.Log($"【親決定】敵の月（{enemyData.month}月）の方が小さいため、敵が親です！");
             }
@@ -690,7 +703,7 @@ public class GameManager : MonoBehaviour
         // 1. CPUが山札から1枚引く
         //deckManager.DrawCardForPlayer(PlayerType.Player2);
         
-        List<GameObject> cpuHand = deckManager.GetCpuHandCards(); 
+        List<GameObject> cpuHand = deckManager.GetEnemyHandCards(); 
         if (cpuHand.Count == 0) return;
 
         // 2. 手札からランダムに1枚選ぶ
@@ -725,8 +738,12 @@ public class GameManager : MonoBehaviour
 
     public void turnSwitching(PlayerType player)
     {
+        Debug.Log("ターン切り替え処理開始");
         halfTurnCount++;
         int turnCount = (halfTurnCount + 1) / 2;
+
+        List<GameObject> myHandCards = deckManager.GetMyHandCards();
+        List<GameObject> enemyHandCards = deckManager.GetEnemyHandCards();
 
         if (player == PlayerType.Player1)
         {
@@ -749,6 +766,12 @@ public class GameManager : MonoBehaviour
 
             if (shouldOpenPopup)
             {
+                if (myHandCards.Count == 0)
+                {
+                    currentDealer = PlayerType.Player1;
+                    StartNextRound();
+                    return;
+                }
                 isMyTurn = false;
                 
                 uiManager.UpdateTurnText(isMyTurn, turnCount);
@@ -787,9 +810,11 @@ public class GameManager : MonoBehaviour
 
                 // ランダムであがりかこいこいする
                 int random = Random.Range(0, 10);
+                if (enemyHandCards.Count == 0) random = 0; //手札がない場合は絶対に上がる処理にする
                 if (random < 5)
                 {
                     // あがり
+                    currentDealer = PlayerType.Player2;
                     StartNextRound();
                 }
                 else
@@ -804,6 +829,14 @@ public class GameManager : MonoBehaviour
             canDecideHandCard = true;
         }
 
+        //双方手札がなくなったら親を交代して次のラウンドに
+        Debug.Log($"{myHandCards.Count}:{enemyHandCards.Count}");
+        if (myHandCards.Count == 0 && enemyHandCards.Count == 0)
+        {
+            if (currentDealer == PlayerType.Player1) currentDealer = PlayerType.Player2;
+            if (currentDealer == PlayerType.Player2) currentDealer = PlayerType.Player1;
+            StartNextRound();
+        }
 
         uiManager.UpdateTurnText(isMyTurn, turnCount);
     }
@@ -821,6 +854,7 @@ public class GameManager : MonoBehaviour
             // 「あがり／勝負」を選んだ場合
             Debug.Log("あがり！ラウンド終了処理へ");
             popupManager.CloseKoikoiPopup();
+            currentDealer = PlayerType.Player1;
             StartNextRound(); // ※※一旦再スタートするがゆくゆくは検討
         }
     }
