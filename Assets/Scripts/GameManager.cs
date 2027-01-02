@@ -53,6 +53,11 @@ public class GameManager : MonoBehaviour
     [SerializeField] private HealthGauge enemyHealthGauge;
     private float myHealthRate = 1f;
     private float enemyHealthRate = 1f;
+    float healthValue; // healthValueは一時的においてる値だからhealthGaugeの値を参照するようにしてる
+    private void Awake()
+    {
+        healthValue = myHealthGauge.healthValue; // 一旦敵味方どちらも100fとするが、将来的には要変更;
+    }
 
     // レート管理
     float defaultRate = 1f;
@@ -98,7 +103,7 @@ public class GameManager : MonoBehaviour
 
         uiManager.UpdateTurnText(isMyTurn, -1);
 
-        if (roundCount == 1)
+        if (roundCount == 0)
         {
         yield return StartCoroutine(DecideInitialDealer());
         }
@@ -114,6 +119,8 @@ public class GameManager : MonoBehaviour
 
         UpdateResultUI();
 
+        // ラウンドカウントを1にする
+        roundCount = 1;
         //親がどちらかによって最初のターンを決める
         if (currentDealer == PlayerType.Player1)
         {
@@ -139,9 +146,8 @@ public class GameManager : MonoBehaviour
     private void ResetMatchState()
     {
         isProcessing = true;
+        roundCount = 0;
         Debug.Log("=== マッチ開始時の全情報リセット処理開始 ===");
-
-        roundCount = 1;
 
         deckManager.CardsOn3DCleanUp(); //山札・手札・場札・見せ札をすべてリセット
         ResetUI();
@@ -174,14 +180,13 @@ public class GameManager : MonoBehaviour
         myKoikoiCount = 0;
         enemyKoikoiCount = 0;
 
-        if (roundCount == 1)
+        if (roundCount == 0)
         {
             myScoresPerRound = new List<int>();
             enemyScoresPerRound = new List<int>();
 
             myHealthRate = 1f;
             enemyHealthRate = 1f;
-
         }
     }
 
@@ -192,6 +197,12 @@ public class GameManager : MonoBehaviour
         getUIManager.RefreshGetCardUI(deckManager.GetPlayerCollection().GetAllLists(), PlayerType.Player1);
         getUIManager.RefreshGetCardUI(deckManager.GetEnemyCollection().GetAllLists(), PlayerType.Player2);
         displayUIManager.RefreshDisplayUI(deckManager.GetDisplayCards());
+        
+        if (roundCount == 0)
+        {
+        myHealthGauge.SetHealthValue(1f);
+        enemyHealthGauge.SetHealthValue(1f);
+        }
     }
 
     // ★ボタンから直接押されたときに呼ばれる「窓口用の普通のメソッド」
@@ -224,7 +235,7 @@ public class GameManager : MonoBehaviour
 
         while (!isDecided)
         {
-            Debug.Log("親決めのために、お互い札を1枚引きます…！");
+            Debug.Log("親決め処理開始");
 
             // 1. プレイヤーと敵がそれぞれ山札から1枚引く（CardDataを持っていると仮定）
             yield return StartCoroutine(deckManager.PlaceCardFromDeckToSpecialSlot(PlayerType.Player1));
@@ -243,24 +254,24 @@ public class GameManager : MonoBehaviour
             CardData playerData = playerSpecialCard.GetComponent<CardData>();
             CardData enemyData = enemySpecialCard.GetComponent<CardData>();
 
-            Debug.Log($"プレイヤーが引いた札: {playerData.month}月 / 敵が引いた札: {enemyData.month}月");
+            //Debug.Log($"プレイヤーが引いた札: {playerData.month}月 / 敵が引いた札: {enemyData.month}月");
 
             // 2. 月の大小を比較する（※花札の基本は「月が小さい方」が親）
             if (playerData.month < enemyData.month)
             {
                 currentDealer = PlayerType.Player1;
                 isDecided = true;
-                Debug.Log($"【親決定】プレイヤーの月（{playerData.month}月）の方が小さいため、プレイヤーが親です！");
+                //Debug.Log($"【親決定】プレイヤーの月（{playerData.month}月）の方が小さいため、プレイヤーが親です！");
             }
             else if (enemyData.month < playerData.month)
             {
                 currentDealer = PlayerType.Player2;
                 isDecided = true;
-                Debug.Log($"【親決定】敵の月（{enemyData.month}月）の方が小さいため、敵が親です！");
+                //Debug.Log($"【親決定】敵の月（{enemyData.month}月）の方が小さいため、敵が親です！");
             }
             else
             {
-                Debug.Log($"お互い {playerData.month}月 で同点です！もう一度引き直します！");
+                //Debug.Log($"お互い {playerData.month}月 で同点です！もう一度引き直します！");
                 // 同点の場合はループが継続してもう一度引き直す
             }
 
@@ -301,7 +312,7 @@ public class GameManager : MonoBehaviour
             selectedHandCard = clickedCard;
             LiftCardUp(selectedHandCard);
             handUIManager.SetLiftedCardBy3D(selectedHandCard);
-            Debug.Log(clickedCard.name + " を選択したで（1回目のクリック）");
+            //Debug.Log(clickedCard.name + " を選択した（1回目のクリック）");
 
             // 新しく選んだカードについて、同じ月の場札が複数あるか事前にチェックする
             CheckCardMatching(selectedHandCard, CardSource.FromHand);
@@ -314,7 +325,7 @@ public class GameManager : MonoBehaviour
             selectedHandCard = clickedCard;
             LiftCardUp(selectedHandCard);
             handUIManager.SetLiftedCardBy3D(selectedHandCard);
-            Debug.Log(clickedCard.name + " を選択したで（1回目のクリック）");
+            //Debug.Log(clickedCard.name + " を選択したで（1回目のクリック）");
 
             // 選んだカードについて、同じ月の場札が複数あるか事前にチェックする
             CheckCardMatching(selectedHandCard, CardSource.FromHand);
@@ -327,7 +338,7 @@ public class GameManager : MonoBehaviour
             // もし「同じ月が複数あるから場の選択を待っている状態」のときに同じ手札をもう一度クリックしたら、選択キャンセルにする
             if (isWaitingForFieldSelection)
             {
-                Debug.Log("選択をキャンセルしたで！");
+                //Debug.Log("選択をキャンセルしたで！");
                 ResetCardPosition(selectedHandCard);
                 handUIManager.ResetCardLift();
                 isWaitingForFieldSelection = false;
@@ -336,7 +347,7 @@ public class GameManager : MonoBehaviour
                 return;
             }
 
-            Debug.Log(clickedCard.name + " が決定されたで！場に出す処理を開始するよ！");
+            //Debug.Log(clickedCard.name + " が決定されたで！場に出す処理を開始するよ！");
 
             canDecideHandCard = false; //場に出す札が決定された瞬間に手札を出せないようにする
             
@@ -402,7 +413,7 @@ public class GameManager : MonoBehaviour
                 selectedDisplayCard = selectedCard;
             }
             validTargetFieldSlots = matchingFieldSlots;
-            Debug.Log("同じ月の場札が複数あるで！ 持ち上がったまま、合わせたい場札のカードをどれかクリックしてな！");
+            //Debug.Log("同じ月の場札が複数あるで！ 持ち上がったまま、合わせたい場札のカードをどれかクリックしてな！");
         }
         else
         {
@@ -446,7 +457,7 @@ public class GameManager : MonoBehaviour
                 deckManager.PlaceCardFromDisplayToField(selectedCard, targetSlotIndex, player);
             }
             fieldUIManager.RefreshFieldUI(deckManager.GetFieldSlotCardLists());
-            Debug.Log("同じ月の場札が1枚だったので自動で合わせました！");
+            //Debug.Log("同じ月の場札が1枚だったので自動で合わせました！");
         }
         else
         {
@@ -462,7 +473,7 @@ public class GameManager : MonoBehaviour
                     deckManager.PlaceCardFromDisplayToField(selectedCard, emptySlotIndex, player);
                 }
                 fieldUIManager.RefreshFieldUI(deckManager.GetFieldSlotCardLists());
-                Debug.Log("同じ月の場札がないため、一番若い空きスロットに置きました！");
+                //Debug.Log("同じ月の場札がないため、一番若い空きスロットに置きました！");
             }
             else
             {
@@ -482,7 +493,7 @@ public class GameManager : MonoBehaviour
             selectedDisplayCard = clickedDisplayCard;
             LiftCardUp(selectedDisplayCard);
             displayUIManager.SetLiftedCardBy3D(selectedDisplayCard);
-            Debug.Log(clickedDisplayCard.name + " を選択した（1回目のクリック）");
+            //Debug.Log(clickedDisplayCard.name + " を選択した（1回目のクリック）");
 
             // 新しく選んだカードについて、同じ月の場札が複数あるか事前にチェックする
             CheckCardMatching(selectedDisplayCard, CardSource.FromDisplay);
@@ -495,7 +506,7 @@ public class GameManager : MonoBehaviour
             selectedDisplayCard = clickedDisplayCard;
             LiftCardUp(selectedDisplayCard);
             displayUIManager.SetLiftedCardBy3D(selectedDisplayCard);
-            Debug.Log(clickedDisplayCard.name + " を選択した（1回目のクリック）");
+            //Debug.Log(clickedDisplayCard.name + " を選択した（1回目のクリック）");
 
             // 選んだカードについて、同じ月の場札が複数あるか事前にチェックする
             CheckCardMatching(selectedDisplayCard, CardSource.FromDisplay);
@@ -508,7 +519,7 @@ public class GameManager : MonoBehaviour
             // もし「同じ月が複数あるから場の選択を待っている状態」のときに同じ手札をもう一度クリックしたら、選択キャンセルにする
             if (isWaitingForFieldSelection)
             {
-                Debug.Log("選択をキャンセルした");
+                //Debug.Log("選択をキャンセルした");
                 ResetCardPosition(selectedDisplayCard);
                 displayUIManager.ResetCardLift();
                 isWaitingForFieldSelection = false;
@@ -517,7 +528,7 @@ public class GameManager : MonoBehaviour
                 return;
             }
 
-            Debug.Log(clickedDisplayCard.name + " が決定された！場に出す処理を開始するよ！");
+            //Debug.Log(clickedDisplayCard.name + " が決定された！場に出す処理を開始するよ！");
             
             ResetCardPosition(selectedDisplayCard);
             
@@ -571,7 +582,7 @@ public class GameManager : MonoBehaviour
             selectedDisplayCard = null;
             
 
-            Debug.Log("選んだ場札とのペアリングが完了したで！");
+            //Debug.Log("選んだ場札とのペアリングが完了したで！");
         }
         else
         {
@@ -931,9 +942,11 @@ public class GameManager : MonoBehaviour
             PlayerCollection enemyCollection = deckManager.GetEnemyCollection();
             YakuResult enemyResult = yakuManager.EvaluateYaku(enemyCollection);
             
-            float damageRate = enemyResult.totalScore / 100f * enemyRate;
+            float damageRate = enemyResult.totalScore / healthValue * enemyRate;
             myHealthRate -= damageRate;
             myHealthGauge.TakeDamage(damageRate);
+
+            Debug.Log($"自分のHP:{myHealthRate * healthValue} / 相手のHP:{enemyHealthRate * healthValue}");
 
             if (myHealthRate <= 0)
             {
@@ -947,9 +960,11 @@ public class GameManager : MonoBehaviour
             PlayerCollection myCollection = deckManager.GetPlayerCollection();
             YakuResult myResult = yakuManager.EvaluateYaku(myCollection);
 
-            float damageRate = myResult.totalScore / 100f * myRate;
+            float damageRate = myResult.totalScore / healthValue * myRate;
             enemyHealthRate -= damageRate;
             enemyHealthGauge.TakeDamage(damageRate);
+
+            Debug.Log($"自分のHP:{myHealthRate * healthValue} / 相手のHP:{enemyHealthRate * healthValue}");
 
             if (enemyHealthRate <= 0)
             {
@@ -1192,7 +1207,6 @@ public class GameManager : MonoBehaviour
         Debug.Log($"ゲーム終了{winner}の勝利");
 
         deckManager.PileUpCards();
-        ResetMatchState();
 
         popupManager.OpenFinishedPopup(winner);
     }
@@ -1225,6 +1239,12 @@ public class GameManager : MonoBehaviour
         Debug.Log($"[Debug] 場札の {modifiedCount} 枚を {debugTargetMonth} 月に強制設定しました。");
     }
 
+    public void UpdateHealthRate(float rate)
+    {
+        myHealthRate -= rate/2f;
+        enemyHealthRate -= rate/2f;
+        Debug.Log($"[Debug] HPを減少させました。自分のHP: {myHealthRate * healthValue}, 相手のHP: {enemyHealthRate * healthValue}");
+    }
 }
 
 

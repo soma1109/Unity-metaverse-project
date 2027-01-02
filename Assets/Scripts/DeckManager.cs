@@ -202,7 +202,7 @@ public class DeckManager : MonoBehaviour
             myHandCards.Add(selectedCard);
             cardController.DrawCardToHand(); // カメラを親にする等の処理
             UpdateHandLayout(myHandCards, PlayerType.Player1);
-            Debug.Log("自分がカードを1枚引いたで！（現在の手札枚数: " + myHandCards.Count + "枚）");
+            //Debug.Log("自分がカードを1枚引いた（現在の手札枚数: " + myHandCards.Count + "枚）");
         }
         else
         {
@@ -219,7 +219,7 @@ public class DeckManager : MonoBehaviour
         card.transform.position = cpuHandTransform.position;
         card.transform.rotation = cpuHandTransform.rotation;
 
-        Debug.Log("相手（CPU）がカードを1枚引いた（現在の手札枚数: " + enemyHandCards.Count + "枚）");
+        //Debug.Log("相手（CPU）がカードを1枚引いた（現在の手札枚数: " + enemyHandCards.Count + "枚）");
     }
 
     // 手札を横一列に綺麗に並べ替える
@@ -447,7 +447,7 @@ public class DeckManager : MonoBehaviour
         Transform targetPosition = fieldSlots[slotIndex];
         yield return StartCoroutine(AnimateAndPlaceCard(selectedCard, targetPosition, slotIndex, CardSource.FromDeck, PlayerType.Player3, 0.3f));
 
-        Debug.Log("場札のスロット " + slotIndex + " にカードを配置");
+        //Debug.Log("場札のスロット " + slotIndex + " にカードを配置");
     }
 
     public IEnumerator PlaceCardFromDeckToSpecialSlot(PlayerType player)
@@ -495,7 +495,7 @@ public class DeckManager : MonoBehaviour
         card.transform.position = targetPosition;
         card.transform.rotation = targetRotation;
 
-        Debug.Log($"カード {card.name} をスロットの親 ({parentTransform.name}) に設定し、座標を確定しました。");
+        //Debug.Log($"カード {card.name} をスロットの親 ({parentTransform.name}) に設定し、座標を確定しました。");
     }
 
     // 4. ゲームスタートボタンが押されたときの処理
@@ -582,7 +582,7 @@ public class DeckManager : MonoBehaviour
                 cardToPlace.SetActive(true);
 
                 fieldSlotCardLists[i].Add(cardToPlace);
-                Debug.Log("CPUがカードを場札のスロット " + i + " に配置");
+                //Debug.Log("CPUがカードを場札のスロット " + i + " に配置");
                 return;
             }
         }
@@ -654,7 +654,7 @@ public class DeckManager : MonoBehaviour
         if (player == PlayerType.Player1) UpdateHandLayout(myHandCards, PlayerType.Player1);
         if (player == PlayerType.Player2) UpdateHandLayout(enemyHandCards, PlayerType.Player2);
 
-        Debug.Log("手札からカードを場札のスロット " + slotIndex + " に配置しました！");
+        //Debug.Log("手札からカードを場札のスロット " + slotIndex + " に配置しました！");
     }
 
 
@@ -750,13 +750,13 @@ public class DeckManager : MonoBehaviour
 
             // 2. 種類に応じて、どのエリアに持っていくかを決める
             Transform targetArea = GetTargetAreaByType(data.cardType, player);
-            Debug.Log($"カード {card.name} は {data.cardType} なので、{targetArea.name} に回収する");
+            //Debug.Log($"カード {card.name} は {data.cardType} なので、{targetArea.name} に回収する");
 
             //獲得札リストに追加
             if (player == PlayerType.Player1) playerCollection.AddCard(card, data.cardType); 
             if (player == PlayerType.Player2) enemyCollection.AddCard(card, data.cardType);
             //追加されたカードタイプの獲得枚数を表示するデバッグ
-            Debug.Log($"現在の {data.cardType} の獲得枚数: {playerCollection.GetCount(data.cardType)}");
+            //Debug.Log($"現在の {data.cardType} の獲得枚数: {playerCollection.GetCount(data.cardType)}");
 
             // 親子関係をいったん外す
             card.transform.SetParent(null);

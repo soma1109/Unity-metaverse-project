@@ -82,7 +82,7 @@ public class HandUIManager : MonoBehaviour
     // 画面のボタンが押されたとき
     private void OnUIHandCardClicked(GameObject selectedCard3D)
     {
-        Debug.Log($"UIの手札ボタンが押された！選ばれたカード: {selectedCard3D.name}");
+        //Debug.Log($"UIの手札ボタンが押された.選ばれたカード: {selectedCard3D.name}");
         
         if (gameManager != null)
         {
@@ -99,13 +99,13 @@ public class HandUIManager : MonoBehaviour
             RectTransform uiRect = pair.Value;
             if (card3D == null || uiRect == null) continue;
 
-            Debug.Log($"card3D={card3D.name}/targetCard3D={targetCard3D.name}");
+            //Debug.Log($"card3D={card3D.name}/targetCard3D={targetCard3D.name}");
             bool shouldLift = card3D == targetCard3D;
             float targetY;
             if (shouldLift)
             {
                 targetY = baseY + liftOffsetY;
-                Debug.Log("UI手札をリフト");
+                //Debug.Log("UI手札をリフト");
             }
             else
             {
