@@ -41,4 +41,20 @@ public class PulldownMenu : MonoBehaviour
             contentPanel.SetActive(false);
         }
     }
+
+    // ボタンでメニューの開閉
+    public void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.Space))
+        {
+            if (isOpen)
+            {
+                CloseMenu();
+            }
+            else
+            {
+                ToggleMenu();
+            }
+        }
+    }
 }

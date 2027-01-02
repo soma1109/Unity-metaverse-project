@@ -13,10 +13,13 @@ public class PopupManager : MonoBehaviour
     [SerializeField] private GameObject koikoiPanel;
     [SerializeField] private TextMeshProUGUI koikoiYakuText;
     [SerializeField] private TextMeshProUGUI koikoiPointText;
-
     private bool koikoiPopupIsOpen = false;
-
     private Action<bool> actionOnKoikoiPopup;
+
+    [Header("ゲーム終了popup")]
+    [SerializeField] private GameObject resultPanel;
+    [SerializeField] private TextMeshProUGUI resultPopupText;
+    private bool resultPopupIsOpen = false; 
 
     private void Start()
     {
@@ -25,7 +28,14 @@ public class PopupManager : MonoBehaviour
         {
             koikoiPanel.SetActive(false);
         }
+
+        if (resultPanel != null)
+        {
+            resultPanel.SetActive(false);
+        }
     }
+
+    //----こいこいポップアップ------------------------------------------------------------------------
 
     public void OnClickKoikoi()
     {
@@ -71,6 +81,31 @@ public class PopupManager : MonoBehaviour
         if (koikoiPanel != null)
         {
             koikoiPanel.SetActive(false);
+        }
+    }
+
+    //-----finishedポップアップ----------------------------------------------
+
+    public void OpenFinishedPopup(PlayerType winner)
+    {
+        string resultText = winner == PlayerType.Player1 ? "YOU WIN!" : "YOU LOSE!";
+
+        resultPopupText.text =  resultText;
+        
+        resultPopupIsOpen = true;
+
+        if (resultPanel != null)
+        {
+            resultPanel.SetActive(true);
+        }
+    }
+
+    public void OnClickFinishedPopupClose()
+    {
+        resultPopupIsOpen = false;
+        if (resultPanel != null)
+        {
+            resultPanel.SetActive(false);
         }
     }
 }

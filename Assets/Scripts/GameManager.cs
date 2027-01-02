@@ -3,6 +3,8 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.Playables;
 using System.Reflection.Metadata.Ecma335;
+using UnityEngine.PlayerLoop;
+using System;
 
 public class GameManager : MonoBehaviour
 {
@@ -30,7 +32,7 @@ public class GameManager : MonoBehaviour
     // 親が決まったかどうか、どちらが親になったかを保持する変数など
     public bool isDecidingDealer = false;
 
-    // ゲームの進行状況に関するフラグ,リスト
+    // ゲームの進行状況に関するフラグ
     private bool isGameStarting  = false; //ゲームが進行中か
     private int roundCount = 0; //ラウンド数
     private bool isMyTurn = false; //自分のターンか相手のターンか
@@ -45,6 +47,22 @@ public class GameManager : MonoBehaviour
     private List<int> enemyScoresPerTurn = new List<int>(); //相手のターンごとの点数のリスト
     private List<int> myScoresPerRound = new List<int>(); //自分のラウンドごとの点数のリスト
     private List<int> enemyScoresPerRound = new List<int>(); //相手のラウンドごとの点数のリスト
+
+    // HP管理
+    [SerializeField] private HealthGauge myHealthGauge;
+    [SerializeField] private HealthGauge enemyHealthGauge;
+    private float myHealthRate = 1f;
+    private float enemyHealthRate = 1f;
+
+    // レート管理
+    float defaultRate = 1f;
+    private float myRate = 1f;
+    private float enemyRate = 1f;
+    private float multByKoikoi = 2f;
+
+    // こいこい回数管理
+    private int myKoikoiCount = 0;
+    private int enemyKoikoiCount = 0;
 
 
     // 外部（CardControllerなど）から「今手札をクリックしていいか？」を確認するための窓口
@@ -68,6 +86,8 @@ public class GameManager : MonoBehaviour
     {
         roundCount++;
         ResetRoundStates();
+        UpdateRate();
+        UpdateResultUI();
         StartCoroutine(GameStartRoutine());
     }
     private IEnumerator GameStartRoutine()
@@ -92,7 +112,7 @@ public class GameManager : MonoBehaviour
 
         isProcessing = false; //処理中のフラグを解除
 
-        UpdateResult();
+        UpdateResultUI();
 
         //親がどちらかによって最初のターンを決める
         if (currentDealer == PlayerType.Player1)
@@ -125,7 +145,7 @@ public class GameManager : MonoBehaviour
 
         deckManager.CardsOn3DCleanUp(); //山札・手札・場札・見せ札をすべてリセット
         ResetUI();
-        ResetFlagsAndLists();
+        ResetFlagsAndListsAndStates();
 
         isProcessing = false;
     }
@@ -137,12 +157,12 @@ public class GameManager : MonoBehaviour
 
         deckManager.CardsOn3DCleanUp(); //山札・手札・場札・見せ札をすべてリセット
         ResetUI();
-        ResetFlagsAndLists();
+        ResetFlagsAndListsAndStates();
 
         isProcessing = false;
     }
 
-    private void ResetFlagsAndLists()
+    private void ResetFlagsAndListsAndStates()
     {
         selectedHandCard = null;
         selectedDisplayCard = null;
@@ -151,11 +171,17 @@ public class GameManager : MonoBehaviour
         canDecideHandCard = false;
         myScoresPerTurn = new List<int>();
         enemyScoresPerTurn = new List<int>();
+        myKoikoiCount = 0;
+        enemyKoikoiCount = 0;
 
         if (roundCount == 1)
         {
             myScoresPerRound = new List<int>();
             enemyScoresPerRound = new List<int>();
+
+            myHealthRate = 1f;
+            enemyHealthRate = 1f;
+
         }
     }
 
@@ -707,7 +733,7 @@ public class GameManager : MonoBehaviour
         if (cpuHand.Count == 0) return;
 
         // 2. 手札からランダムに1枚選ぶ
-        int randomCardIndex = Random.Range(0, cpuHand.Count);
+        int randomCardIndex = UnityEngine.Random.Range(0, cpuHand.Count);
         GameObject chosenCard = cpuHand[randomCardIndex];
         cpuHand.RemoveAt(randomCardIndex);
 
@@ -742,6 +768,10 @@ public class GameManager : MonoBehaviour
         halfTurnCount++;
         int turnCount = (halfTurnCount + 1) / 2;
 
+        // レート更新
+        UpdateRate();
+        UpdateResultUI();
+
         List<GameObject> myHandCards = deckManager.GetMyHandCards();
         List<GameObject> enemyHandCards = deckManager.GetEnemyHandCards();
 
@@ -768,8 +798,12 @@ public class GameManager : MonoBehaviour
             {
                 if (myHandCards.Count == 0)
                 {
+                    AddScoresPerRound();
                     currentDealer = PlayerType.Player1;
-                    StartNextRound();
+                    if (UpdateHP(PlayerType.Player2))
+                    {
+                        StartNextRound();
+                    }
                     return;
                 }
                 isMyTurn = false;
@@ -809,17 +843,29 @@ public class GameManager : MonoBehaviour
                 uiManager.UpdateTurnText(isMyTurn, turnCount);
 
                 // ランダムであがりかこいこいする
-                int random = Random.Range(0, 10);
+                int random = UnityEngine.Random.Range(0, 10);
                 if (enemyHandCards.Count == 0) random = 0; //手札がない場合は絶対に上がる処理にする
                 if (random < 5)
                 {
-                    // あがり
+                    // CPUのあがり
+                    AddScoresPerRound();
                     currentDealer = PlayerType.Player2;
-                    StartNextRound();
+                    if (UpdateHP(PlayerType.Player1))
+                    {
+                        StartNextRound();
+                    }
                 }
                 else
                 {
-                    // こいこいの場合にする処理を書くかも？
+                    // CPUのこいこい
+                    Debug.Log("CPUがこいこいを選択");
+                    // こいこいカウント
+                    enemyKoikoiCount += 1;
+                    // 両者レート増価
+                    enemyRate *= multByKoikoi;
+                    myRate *= multByKoikoi;
+                    UpdateResultUI();
+
                     canDecideHandCard = true;
                 }
                 return;
@@ -833,6 +879,7 @@ public class GameManager : MonoBehaviour
         Debug.Log($"{myHandCards.Count}:{enemyHandCards.Count}");
         if (myHandCards.Count == 0 && enemyHandCards.Count == 0)
         {
+            AddScoresPerRound();
             if (currentDealer == PlayerType.Player1) currentDealer = PlayerType.Player2;
             if (currentDealer == PlayerType.Player2) currentDealer = PlayerType.Player1;
             StartNextRound();
@@ -841,21 +888,143 @@ public class GameManager : MonoBehaviour
         uiManager.UpdateTurnText(isMyTurn, turnCount);
     }
 
+    private void AddScoresPerRound()
+    {
+        PlayerCollection myCollection = deckManager.GetPlayerCollection();
+        YakuResult myResult = yakuManager.EvaluateYaku(myCollection);
+        PlayerCollection enemyCollection = deckManager.GetEnemyCollection();
+        YakuResult enemyResult = yakuManager.EvaluateYaku(enemyCollection);
+
+        myScoresPerRound.Add(myResult.totalScore);
+        enemyScoresPerRound.Add(enemyResult.totalScore);
+    }
+
+    // ラウンドの勝敗に関わらず成立させた役の総得点
+    public int GetMyTotalYakuScore()
+    {
+        int myTotalYakuScore = 0;
+        foreach (int score in myScoresPerRound)
+        {
+            myTotalYakuScore += score;
+        }
+        return myTotalYakuScore;
+    }
+
+    public int GetEnemyTotalYakuScore()
+    {
+        int enemyTotalYakuScore = 0;
+        foreach (int score in enemyScoresPerRound)
+        {
+            enemyTotalYakuScore += score;
+        }
+        return enemyTotalYakuScore;
+    }
+
+    // HP変更処理
+    private bool UpdateHP(PlayerType player)
+    {
+        Debug.Log("HPの更新処理");
+
+        if (player == PlayerType.Player1)
+        {
+            //自分がダメージを受ける場合
+            PlayerCollection enemyCollection = deckManager.GetEnemyCollection();
+            YakuResult enemyResult = yakuManager.EvaluateYaku(enemyCollection);
+            
+            float damageRate = enemyResult.totalScore / 100f * enemyRate;
+            myHealthRate -= damageRate;
+            myHealthGauge.TakeDamage(damageRate);
+
+            if (myHealthRate <= 0)
+            {
+                GameFinished(PlayerType.Player2);
+                return false;
+            }
+        }
+        else if(player == PlayerType.Player2)
+        {
+            //相手がダメージを受ける場合
+            PlayerCollection myCollection = deckManager.GetPlayerCollection();
+            YakuResult myResult = yakuManager.EvaluateYaku(myCollection);
+
+            float damageRate = myResult.totalScore / 100f * myRate;
+            enemyHealthRate -= damageRate;
+            enemyHealthGauge.TakeDamage(damageRate);
+
+            if (enemyHealthRate <= 0)
+            {
+                GameFinished(PlayerType.Player1);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void UpdateRate()
+    {
+        float myMult;
+        PlayerCollection myCollection = deckManager.GetPlayerCollection();
+        YakuResult myResult = yakuManager.EvaluateYaku(myCollection);
+        int myTotalScore = GetMyTotalYakuScore() + myResult.totalScore;
+        if (myTotalScore <= 10)
+        {
+            myMult = 1f;
+        }
+        else
+        {
+            myMult = myTotalScore / 10f;
+        }
+
+        myRate = defaultRate * myMult * (float)Mathf.Pow(2, myKoikoiCount);
+
+        Debug.Log($"レート結果:{myRate} / default:{defaultRate} / mult:{myMult} / count:{myKoikoiCount}");
+
+
+        float enemyMult;
+        PlayerCollection enemyCollection = deckManager.GetEnemyCollection();
+        YakuResult enemyResult = yakuManager.EvaluateYaku(enemyCollection);
+        int enemyTotalScore = GetEnemyTotalYakuScore() + enemyResult.totalScore;
+        if (enemyTotalScore <= 10)
+        {
+            enemyMult = 1f;
+        }
+        else
+        {
+            enemyMult = enemyTotalScore / 10f;
+        }
+
+        enemyRate = defaultRate * enemyMult * (float)Mathf.Pow(2, enemyKoikoiCount);
+
+        Debug.Log($"結果:{enemyRate} / default:{defaultRate} / mult:{enemyMult} / count:{enemyKoikoiCount}");
+    }
+
     private void OnKoikoiDecision(bool choseOnKoikoiPopup)
     {
         if (choseOnKoikoiPopup)
         {
             // 「こいこい」を選んだ場合
             popupManager.CloseKoikoiPopup();
+
+            // こいこいカウント
+            myKoikoiCount += 1;
+            // こいこいによる両者のレート増加
+            myRate *= multByKoikoi;
+            enemyRate *= multByKoikoi;
+            UpdateResultUI();
+
             ExecuteCPUTurn();
         }
         else
         {
             // 「あがり／勝負」を選んだ場合
             Debug.Log("あがり！ラウンド終了処理へ");
+            AddScoresPerRound();
             popupManager.CloseKoikoiPopup();
             currentDealer = PlayerType.Player1;
-            StartNextRound(); // ※※一旦再スタートするがゆくゆくは検討
+            if (UpdateHP(PlayerType.Player2))
+            {
+                StartNextRound();
+            }
         }
     }
 
@@ -880,10 +1049,11 @@ public class GameManager : MonoBehaviour
 
     public void OnCardCollectionUpdated()
     {
-        UpdateResult();
+        UpdateRate();
+        UpdateResultUI();
     }
 
-    private void UpdateResult()
+    private void UpdateResultUI()
     {
         if (yakuManager == null) return;
 
@@ -893,12 +1063,19 @@ public class GameManager : MonoBehaviour
         YakuResult myresult = yakuManager.EvaluateYaku(playerCollection);
         YakuResult enemyresult = yakuManager.EvaluateYaku(enemyCollection);
 
+        int myTotalYakuScore = GetMyTotalYakuScore();
+        int enemyTotalYakuScore = GetEnemyTotalYakuScore();
+
         // UIManagerに点数と役のリストをまとめて渡す
         if (uiManager != null)
         {
             uiManager.UpdateScoreText(
                 myresult.totalScore, 
                 enemyresult.totalScore, 
+                myTotalYakuScore,
+                enemyTotalYakuScore,
+                myRate,
+                enemyRate,
                 myresult.yakuNames, 
                 enemyresult.yakuNames
             );
@@ -1008,6 +1185,16 @@ public class GameManager : MonoBehaviour
     public void OnCardMovedFromFieldToField()
     {
         fieldUIManager.RefreshFieldUI(deckManager.GetFieldSlotCardLists());
+    }
+
+    private void GameFinished(PlayerType winner)
+    {
+        Debug.Log($"ゲーム終了{winner}の勝利");
+
+        deckManager.PileUpCards();
+        ResetMatchState();
+
+        popupManager.OpenFinishedPopup(winner);
     }
 
     // ---------------------------------------------------------------------------------------------------

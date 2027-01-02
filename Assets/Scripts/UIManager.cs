@@ -28,7 +28,10 @@ public class UIManager : MonoBehaviour
 
     // 点数表示を更新する窓口
     // 点数と役を一緒に受け取って、綺麗に画面に表示する
-    public void UpdateScoreText(int myScore, int enemyScore, List<string> myYakuNames, List<string> enemyYakuNames)
+    public void UpdateScoreText(int myScore, int enemyScore,
+                                int myTotalYakuScore, int enemyTotalYakuScore,
+                                float myRate, float enemyRate,
+                                List<string> myYakuNames, List<string> enemyYakuNames)
     {
         if (scoreText == null) return;
 
@@ -38,7 +41,7 @@ public class UIManager : MonoBehaviour
 
         // \n を使って改行を入れ、見やすくレイアウトする
         scoreText.text = 
-            $"<< YOU >>  score: {myScore}[{myYakuStr}]\n" +
-            $"<< CPU >>  score: {enemyScore}[{enemyYakuStr}]";
+            $"<< YOU >>  score: {myScore}:{myRate}:{myTotalYakuScore}[{myYakuStr}]\n" +
+            $"<< CPU >>  score: {enemyScore}:{enemyRate}:{enemyTotalYakuScore}[{enemyYakuStr}]";
     }
 }
